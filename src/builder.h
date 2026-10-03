@@ -2,10 +2,11 @@
 #pragma once
 #pragma pack(push, 1)
 
-#include "main.h"
 #include "engine.h"
-#include "engine_enums.h"
-#include "engine_veh.h"
+#include "main.h"
+//#include "engine_enums.h"
+//#include "engine_veh.h"
+#include "lib/ini.h"
 
 // The properties of the facility. Each will have a 32-bit integer value to encode it's effects.
 enum BuilderPropertyType : uint8_t {
@@ -134,8 +135,8 @@ enum BuilderPropertyType : uint8_t {
     GLOBAL_POP_LIMIT = 144,
     GLOBAL_DRONES = 145,
     GLOBAL_TALENTS = 146,
-    GLOBAL_SUPRPESS_PSYCH = 147,
-    GLOBAL_ECO_DAMAGE_REDUCTION_TERRARFORM = 148,
+    GLOBAL_SUPPRESS_PSYCH = 147,
+    GLOBAL_ECO_DAMAGE_REDUCTION_TERRAFORM = 148,
     GLOBAL_ECO_DAMAGE_REDUCTION_MINERAL = 149,
     GLOBAL_BASE_SQ_INCOME = 150,
     GLOBAL_RESOURCE_PERCENT = 151,
@@ -150,7 +151,7 @@ enum BuilderPropertyType : uint8_t {
     GLOBAL_CAN_BUILD_SATELLITE = 160,
     GLOBAL_NME_CAP = 161,
     GLOBAL_IMPROVED_LAND_INCOME = 162,
-    GLBOAL_BASE_SIZE_INDICATOR_BORDER_COLOR = 163,
+    GLOBAL_BASE_SIZE_INDICATOR_BORDER_COLOR = 163,
     GLOBAL_MIND_CONTROL_RESISTANCE = 164,
     GLOBAL_LINK_ALIEN_ARTIFACT = 165,
     GLOBAL_RETOOL_MAX_PENALTY_CLASS = 166,
@@ -216,7 +217,7 @@ enum BuilderPropertyType : uint8_t {
 
 struct BuilderProperty {
     // data[0-2] are type-dependent, data[3] is the type.
-    uint8_t data[4] = {0, 0, 0, 0};
+    uint8_t data[4];
 
     BuilderPropertyType type() {return (BuilderPropertyType)data[3];}
 
@@ -256,7 +257,7 @@ struct BuilderFacility {
     uint8_t free_techs = 0;
 
     int add_prop(BuilderProperty prop);
-    bool is_free_mp(bool base_is_hq);
+    bool is_free_mp(bool base_is_hq, Faction* plr);
 };
 
 /*
@@ -476,11 +477,37 @@ BuilderBase builder_bases[MaxBaseNum * MaxPlayerNum];  // Indexed by the same id
 BuilderFaction builder_factions[8]; // 1 prefab "emtpy" in slot 0, the other 7 are indexed by faction_id.
 BuilderFacility* HQ_FACILITY = nullptr; // Pointer should be set when parsing facilities.
 
-// Ini parsing stuff
-typedef int (*string_transformer)(const char* name);
-*CFacility current_fac;
-*BuilderFacility current_builder_fac;
-
+// Ini parsing stuff int (*IntCharConverter)(char)
+typedef uint8_t (*string_transformer)(const char* name);
+int ini_opt_error(const char* section, const char* name);
+int b_ini_parse_boolean(BuilderPropertyType type);
+int b_ini_parse_integer(BuilderPropertyType type, const char* value, int low = -128, int high = 255, int field = 0);
+int b_ini_parse_two_integer(BuilderPropertyType type, const char* value, int low = 0, int high = 255);
+int b_ini_parse_three_integer(BuilderPropertyType type, const char* value, int low = 0, int high = 255);
+uint8_t b_ini_parse_string(BuilderPropertyType type, string_transformer func, const char* value);
+uint8_t b_ini_parse_two_string(BuilderPropertyType type, string_transformer func, string_transformer second_func, const char* value);
+int b_ini_parse_garrison_morale(BuilderPropertyType type, const char* value);
+int b_ini_parse_se_global(SocialEffect category, const char* value);
+int b_ini_parse_base_se(SocialEffect category, const char* value);
+int b_ini_parse_count_as(const char* value, bool global = false);
+int b_ini_parse_repair(const char* value, bool global = false);
+int b_ini_parse_morale(const char* value, bool global = false);
+int b_ini_parse_movement(const char* value, Triad triad);
+int b_ini_parse_defense(const char* value, bool global = false);
+int b_ini_parse_cost_mult(const char* value, bool global = false);
+int b_ini_parse_nuke_missile_defense(BuilderPropertyType type, const char* value);
+int b_ini_parse_manifold_harmonics(const char* value, bool global = false);
+int b_ini_parse_terraform_rate(const char* value);
+int b_ini_parse_terraform_unlock(const char* value);
+int b_ini_parse_impunity(const char* value);
+int comma_count(const char* test_value, int array_length, int low, int high);
+uint8_t triad_parse(const char* name, bool extended = false);
+uint8_t garrison_morale_parse(const char* name);
+uint8_t parse_nme(const char* name);
+uint8_t parse_clp(const char* name);
+uint8_t find_facility_id(const char* name);
+uint32_t parse_terraform(const char* name);
+uint32_t parse_social_model(const char* name);
 
 
 #pragma pack(pop)

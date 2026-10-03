@@ -3,8 +3,8 @@
 
 #define MATCH(n) strcmp(name, n) == 0
 
-*CFacility current_fac = nullptr; // Used only during ini file parsing.
-*BuilderFacility current_builder_fac = nullptr; // Used only during ini file parsing.
+CFacility* current_fac = nullptr; // Used only during ini file parsing.
+BuilderFacility* current_builder_fac = nullptr; // Used only during ini file parsing.
 char* current_file[40];
 
 
@@ -80,7 +80,7 @@ int BuilderFacility::add_prop(BuilderProperty prop) {
     return 1;
 }
 
-bool BuilderFacility::is_free_mp(bool base_is_hq) {
+bool BuilderFacility::is_free_mp(bool base_is_hq, Faction* plr) {
     for (BuilderProperty prop: properties) {
         switch(prop.type()) {
         case FIRST_BASE_FREE_MP:
@@ -137,6 +137,7 @@ bool BuilderFacility::is_free_mp(bool base_is_hq) {
                 if (plr->SE_research_base > (int8_t)prop.data[0])
                     return true;
             }
+            default:
             continue;
         }
     }
@@ -324,6 +325,7 @@ void BuilderBase::add_prop(BuilderProperty prop) {
         case SE_SUPPORT:
             SE_support = clamp(SE_support + (int8_t)data[0], -10, 10);
             break;
+        default:
         }
         return;
     case BASE_SQ_INCOME:
@@ -1031,7 +1033,7 @@ int builder_opt_handler(void* user, const char* section, const char* name, const
     } else if (MATCH("full_satellite_value")) {
         return b_ini_parse_boolean(FULL_SATELLITE_EFFECT);
     } else if (MATCH("global_full_satellite_value")) {
-        return b_ini_parse_boolean(GLOBAL_FULL_SATELLITE_EFFECT);
+        return b_ini_parse_boolean(GLOBAL_FULL_SATELLITE_BONUS);
     } else if (MATCH("can_build_satellite")) {
         return b_ini_parse_boolean(CAN_BUILD_SATELLITE);
     } else if (MATCH("global_can_build_satellite")) {
@@ -1077,9 +1079,9 @@ int builder_opt_handler(void* user, const char* section, const char* name, const
     } else if (MATCH("global_link_infinite_artifacts")) {
         return b_ini_parse_boolean(GLOBAL_LINK_INFINITE_ARTIFACTS);
     } else if (MATCH("commerce_as_income")) {
-        return b_ini_parse_string(COMMERCE_TO_INCOME, parse_clp, value);
+        return b_ini_parse_string(COMMERCE_TO_INCOME, &parse_clp, value);
     } else if (MATCH("global_commerce_as_income")) {
-        return b_ini_parse_string(GLOBAL_COMMERCE_TO_INCOME, parse_clp, value);
+        return b_ini_parse_string(GLOBAL_COMMERCE_TO_INCOME, &parse_clp, value);
     } else if (MATCH("force_pop_boom")) {
         return b_ini_parse_boolean(POP_BOOM);
     } else if (MATCH("global_force_pop_boom")) {
@@ -1117,13 +1119,13 @@ int builder_opt_handler(void* user, const char* section, const char* name, const
     } else if (MATCH("global_cost_mult")) {
         return b_ini_parse_cost_mult(value, true);
     } else if (MATCH("preq_count_as")) {
-        return b_ini_parse_string(PREQ_COUNT_AS, find_facility_id, value);
+        return b_ini_parse_string(PREQ_COUNT_AS, &find_facility_id, value);
     } else if (MATCH("global_preq_count_as")) {
-        return b_ini_parse_string(GLOBAL_PREQ_COUNT_AS, find_facility_id, value);
+        return b_ini_parse_string(GLOBAL_PREQ_COUNT_AS, &find_facility_id, value);
     } else if (MATCH("fac_count")) {
-        return b_ini_parse_two_string(FACILITY_COUNT, find_facility_id, parse_clp, value);
+        return b_ini_parse_two_string(FACILITY_COUNT, &find_facility_id, &parse_clp, value);
     } else if (MATCH("global_fac_count")) {
-        return b_ini_parse_two_string(GLOBAL_FACILITY_COUNT, find_facility_id, parse_clp, value);
+        return b_ini_parse_two_string(GLOBAL_FACILITY_COUNT, &find_facility_id, &parse_clp, value);
     } else if (MATCH("active_probes_morale")) { // ########## End of Globalizable properties - Project Only Properties start here
         return b_ini_parse_integer(ACTIVE_PROBE_MORALE, value, 0, 6);
     } else if (MATCH("terraform_rate")) {
@@ -1217,6 +1219,7 @@ int builder_opt_handler(void* user, const char* section, const char* name, const
     } else if (MATCH("transcendence_victory")) {
         return b_ini_parse_boolean(TRANSCENDENCE_VICTORY);
     }
+    return ini_opt_error(section, name);
 }
 
 int ini_opt_error(const char* section, const char* name) {
@@ -1238,61 +1241,61 @@ int ini_opt_error(const char* section, const char* name) {
 // Generalized parsing functions
 int b_ini_parse_boolean(BuilderPropertyType type) {
     // Value is ignored - Falsy is done by not providing the field.
-    BuilderProperty prop = {0, 0, 0, (uint8_t)type};
+    BuilderProperty prop {0, 0, 0, (uint8_t)type};
     current_builder_fac->add_prop(prop);
-    return 1
+    return 1;
 }
 
 // Supports both signed and insigned, low/high values should restrict these to 8-bit representations to work correctly.
 // BuilderProperty always stores as unsigned, just c-style casting will fix that.
-int b_ini_parse_integer(BuilderPropertyType type, const char* value, int low = -128, int high = 255, int field = 0) {
-    BuilderProperty prop = {0, 0, 0, (uint8_t)type};
+int b_ini_parse_integer(BuilderPropertyType type, const char* value, int low , int high, int field) {
+    BuilderProperty prop {0, 0, 0, (uint8_t)type};
     prop.data[field] = (uint8_t)clamp(atoi(value), low, high);
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
 // Floats are also parsed as two integers - the only differentiation is when the Properties are processed.
-int b_ini_parse_two_integer(BuilderPropertyType type, const char* value, int low = 0, int high = 255) {
+int b_ini_parse_two_integer(BuilderPropertyType type, const char* value, int low, int high) {
     char buf[INI_MAX_LINE];
     strcpy_n(buf, INI_MAX_LINE, value);
     if (comma_count(buf, INI_MAX_LINE, 1, 1) == -1) {return 0;}
     uint8_t a = clamp(atoi(strtok(buf, ",")), low, high);
     uint8_t b = clamp(atoi(strtok(NULL, ",")), low, high);
-    BuilderProperty prop = {a, b, 0, (uint8_t)type};
+    BuilderProperty prop {a, b, 0, (uint8_t)type};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
-int b_ini_parse_three_integer(BuilderPropertyType type, const char* value, int low = 0, int high = 255) {
+int b_ini_parse_three_integer(BuilderPropertyType type, const char* value, int low, int high) {
     char buf[INI_MAX_LINE];
     strcpy_n(buf, INI_MAX_LINE, value);
     if (comma_count(buf, INI_MAX_LINE, 2, 2) == -1) {return 0;}
     uint8_t a = clamp(atoi(strtok(buf, ",")), low, high);
     uint8_t b = clamp(atoi(strtok(NULL, ",")), low, high);
     uint8_t c = clamp(atoi(strtok(NULL, ",")), low, high);
-    BuilderProperty prop = {a, b, c, (uint8_t)type};
+    BuilderProperty prop {a, b, c, (uint8_t)type};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
-int b_ini_parse_string(BuilderPropertyType type, string_transformer* func, const char* value) {
-    int result = func(value);
+uint8_t b_ini_parse_string(BuilderPropertyType type, string_transformer func, const char* value) {
+    uint8_t result = func(value);
     if (result == 100) {return 0;}
-    BuilderProperty prop = {result, 0, 0, (uint8_t)type};
+    BuilderProperty prop {result, 0, 0, (uint8_t)type};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
-int b_ini_parse_two_string(BuilderPropertyType type, string_transformer* func, string_transformer* second_func, const char* value) {
+uint8_t b_ini_parse_two_string(BuilderPropertyType type, string_transformer func, string_transformer second_func, const char* value) {
     char buf[INI_MAX_LINE];
     strcpy_n(buf, INI_MAX_LINE, value);
     if (comma_count(buf, INI_MAX_LINE, 1, 1) == -1) {return 0;}
-    int first = func(strtok(buf, ","));
+    uint8_t first = func(strtok(buf, ","));
     if (first == 100) {return 0;}
-    int second = func(strtok(NULL, ","));
+    uint8_t second = second_func(strtok(NULL, ","));
     if (second == 100) {return 0;}
-    BuilderProperty prop = {first, second, 0, (uint8_t)type};
+    BuilderProperty prop {first, second, 0, (uint8_t)type};
     current_builder_fac->add_prop(prop);
     return 1;
 }
@@ -1308,25 +1311,25 @@ int b_ini_parse_garrison_morale(BuilderPropertyType type, const char* value) {
     for (; commas; commas--) {
         filter |= garrison_morale_parse(strtok(NULL, ","));
     }
-    BuilderProperty prop = {floor, filter, 0, (uint8_t)type};
+    BuilderProperty prop {floor, filter, 0, (uint8_t)type};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
 // Specific parsing functions
 int b_ini_parse_se_global(SocialEffect category, const char* value) {
-    BuilderProperty prop = {(uint8_t)clamp(atoi(value), -10, 10), (uint8_t)category, 0, (uint8_t)SE_FACTION};
+    BuilderProperty prop {(uint8_t)clamp(atoi(value), -10, 10), (uint8_t)category, 0, (uint8_t)SE_FACTION};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
 int b_ini_parse_base_se(SocialEffect category, const char* value) {
-    BuilderProperty prop = {(uint8_t)clamp(atoi(value), -10, 10), (uint8_t)category, 0, (uint8_t)SE};
+    BuilderProperty prop {(uint8_t)clamp(atoi(value), -10, 10), (uint8_t)category, 0, (uint8_t)SE};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
-int b_ini_parse_count_as(const char* value, bool global = false) {
+int b_ini_parse_count_as(const char* value, bool global) {
     char buf[INI_MAX_LINE];
     strcpy_n(buf, INI_MAX_LINE, value);
     int commas = comma_count(buf, INI_MAX_LINE, 0, 1);
@@ -1346,56 +1349,56 @@ int b_ini_parse_count_as(const char* value, bool global = false) {
     if (!counts) {
         return 0;
     }
-    BuilderProperty prop = {counts, filter, 0, (uint8_t)(global ? COUNTS_AS: GLOBAL_COUNTS_AS)};
+    BuilderProperty prop {counts, filter, 0, (uint8_t)(global ? COUNTS_AS: GLOBAL_COUNTS_AS)};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
-int b_ini_parse_repair(const char* value, bool global = false) {
-    BuilderProperty prop = {0, 0, triad_parse(value), (uint8_t)(global ? REPAIR: GLOBAL_REPAIR)};
+int b_ini_parse_repair(const char* value, bool global) {
+    BuilderProperty prop {0, 0, triad_parse(value), (uint8_t)(global ? REPAIR: GLOBAL_REPAIR)};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
-int b_ini_parse_morale(const char* value, bool global = false) {
+int b_ini_parse_morale(const char* value, bool global) {
     char buf[INI_MAX_LINE];
     strcpy_n(buf, INI_MAX_LINE, value);
     if (comma_count(buf, INI_MAX_LINE, 1, 1) == -1) {return 0;}
     uint8_t triad = triad_parse(strtok(buf, ","), true);
     if (triad == 100) {return 0;}
-    BuilderProperty prop = {clamp(atoi(strtok(NULL, ",")), 0, 6), 0, triad, (uint8_t)(global ? MORALE: GLOBAL_MORALE)};
+    BuilderProperty prop {clamp(atoi(strtok(NULL, ",")), 0, 6), 0, triad, (uint8_t)(global ? MORALE: GLOBAL_MORALE)};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
 int b_ini_parse_movement(const char* value, Triad triad) {
-    BuilderProperty prop = {clamp(atoi(value), 0, 6), (uint8_t)triad, 0, (uint8_t)UNIT_SPEED};
+    BuilderProperty prop {clamp(atoi(value), 0, 6), (uint8_t)triad, 0, (uint8_t)UNIT_SPEED};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
-int b_ini_parse_defense(const char* value, bool global = false) {
+int b_ini_parse_defense(const char* value, bool global) {
     char buf[INI_MAX_LINE];
     strcpy_n(buf, INI_MAX_LINE, value);
     if (comma_count(buf, INI_MAX_LINE, 1, 1) == -1) {return 0;}
     uint16_t val = clamp(atoi(strtok(buf, ",")), 0, 65535);
     uint8_t triad = triad_parse(strtok(NULL, ","));
     if (triad == 100) {return 0;}
-    BuilderProperty prop = {val % 256, val / 256, triad, (uint8_t)(global ? DEFENSE: GLOBAL_DEFENSE)};
+    BuilderProperty prop {val % 256, val / 256, triad, (uint8_t)(global ? DEFENSE: GLOBAL_DEFENSE)};
     current_builder_fac->add_prop(prop);
-    return 1
+    return 1;
 }
 
-int b_ini_parse_cost_mult(const char* value, bool global = false) {
+int b_ini_parse_cost_mult(const char* value, bool global) {
     char buf[INI_MAX_LINE];
     strcpy_n(buf, INI_MAX_LINE, value);
     if (comma_count(buf, INI_MAX_LINE, 1, 1) == -1) {return 0;}
     uint8_t triad = triad_parse(strtok(buf, ","), true);
     if (triad == 100) {return 0;}
     uint8_t val = clamp(atoi(strtok(NULL, ",")), 0, 65535);
-    BuilderProperty prop = {val, 0, triad, (uint8_t)(global ? COST_MULT: GLOBAL_COST_MULT)};
+    BuilderProperty prop {val, 0, triad, (uint8_t)(global ? COST_MULT: GLOBAL_COST_MULT)};
     current_builder_fac->add_prop(prop);
-    return 1
+    return 1;
 }
 
 int b_ini_parse_nuke_missile_defense(BuilderPropertyType type, const char* value) {
@@ -1404,12 +1407,12 @@ int b_ini_parse_nuke_missile_defense(BuilderPropertyType type, const char* value
     if (comma_count(buf, INI_MAX_LINE, 1, 1) == -1) {return 0;}
     uint8_t range = clamp(atoi(strtok(buf, ",")), 0, 8);
     uint8_t magnitude = clamp(atoi(strtok(NULL, ",")), 0, 255);
-    BuilderProperty prop = {range, 0, magnitude, (uint8_t)type};
+    BuilderProperty prop {range, 0, magnitude, (uint8_t)type};
     current_builder_fac->add_prop(prop);
     return 1;
 }
 
-int b_ini_parse_manifold_harmonics(const char* value, bool is_global) {
+int b_ini_parse_manifold_harmonics(const char* value, bool global) {
     char buf[INI_MAX_LINE];
     strcpy_n(buf, INI_MAX_LINE, value);
     if (comma_count(buf, INI_MAX_LINE, 2, 2) == -1) {return 0;}
@@ -1417,7 +1420,7 @@ int b_ini_parse_manifold_harmonics(const char* value, bool is_global) {
     uint8_t resource = parse_nme(strtok(NULL, ","));
     if (resource == 100) {return 0;}
     uint8_t bonus = clamp(atoi(strtok(NULL, ",")), 0, 100);
-    BuilderProperty prop = {planet, (uint8_t)resource, bonus, (uint8_t)(global ? PLANET_FUNG_BONUS: GLOBAL_PLANET_FUNG_BONUS)};
+    BuilderProperty prop {planet, (uint8_t)resource, bonus, (uint8_t)(global ? PLANET_FUNG_BONUS: GLOBAL_PLANET_FUNG_BONUS)};
     current_builder_fac->add_prop(prop);
     return 1;
 }
@@ -1435,7 +1438,7 @@ int b_ini_parse_terraform_rate(const char* value) {
         entry = strtok(NULL, ",");
     }
     flags = (flags << 5) + rate;
-    BuilderProperty prop = {(uint8_t)flags, (uint8_t)flags / 8, (uint8_t)flags / 16, (uint8_t)TERRAFORM_RATE};
+    BuilderProperty prop {(uint8_t)flags, (uint8_t)flags / 8, (uint8_t)flags / 16, (uint8_t)TERRAFORM_RATE};
     current_builder_fac->add_prop(prop);
     return 1;
 }
@@ -1449,7 +1452,7 @@ int b_ini_parse_terraform_unlock(const char* value) {
     for (char* entry = strtok(buf, ","); entry; entry = strtok(NULL, ",")) {
         flags |= parse_terraform(entry);
     }
-    BuilderProperty prop = {(uint8_t)flags, (uint8_t)flags >> 8, (uint8_t)flags >> 16, (uint8_t)TERRAFORM_UNLOCK};
+    BuilderProperty prop {(uint8_t)flags, (uint8_t)flags >> 8, (uint8_t)flags >> 16, (uint8_t)TERRAFORM_UNLOCK};
     current_builder_fac->add_prop(prop);
     return 1;
 }
@@ -1463,7 +1466,7 @@ int b_ini_parse_impunity(const char* value) {
     for (char* entry = strtok(buf, ","); entry; entry = strtok(NULL, ",")) {
         flags |= parse_social_model(entry);
     }
-    BuilderProperty prop = {(uint8_t)flags, (uint8_t)flags >> 8, 0, (uint8_t)IMPUNITY};
+    BuilderProperty prop {(uint8_t)flags, (uint8_t)flags >> 8, 0, (uint8_t)IMPUNITY};
     current_builder_fac->add_prop(prop);
     return 1;
 }
@@ -1472,7 +1475,7 @@ int b_ini_parse_impunity(const char* value) {
 int comma_count(const char* test_value, int array_length, int low, int high) {
     /* -1 is the magic "error" value, since a string can validly have 0 commas (1 required argument, other arguments optional). */
     int cnt = 0;
-    for (int i = 0; i < array_length && test_value[i] != "\0"; i++) {
+    for (int i = 0; (i < array_length) && (test_value[i] != '\0'); i++) {
         if (test_value[i] == ',')
             cnt++;
     }
@@ -1489,7 +1492,7 @@ int comma_count(const char* test_value, int array_length, int low, int high) {
     return cnt;
 }
 
-uint8_t triad_parse(const char* name, bool extended = false) {
+uint8_t triad_parse(const char* name, bool extended) {
     if (MATCH("LAND")) {
         return (uint8_t)TRIAD_LAND;
     } else if (MATCH("SEA")) {
@@ -1636,37 +1639,37 @@ uint32_t parse_terraform(const char* name) {
 uint32_t parse_social_model(const char* name) {
     // Returns bitflag for bits 1-18 (inclusive).
     if (MATCH("FRONTIER")) {
-        return (1 << (SOCIAL_C_POLITICS * 4 + SOCIAL_M_FRONTIER);
+        return (1 << (SOCIAL_C_POLITICS * 4 + SOCIAL_M_FRONTIER));
     } else if (MATCH("POLICE STATE")) {
-        return (1 << (SOCIAL_C_POLITICS * 4 + SOCIAL_M_POLICE_STATE);
+        return (1 << (SOCIAL_C_POLITICS * 4 + SOCIAL_M_POLICE_STATE));
     } else if (MATCH("DEMOCRATIC")) {
-        return (1 << (SOCIAL_C_POLITICS * 4 + SOCIAL_M_DEMOCRATIC);
+        return (1 << (SOCIAL_C_POLITICS * 4 + SOCIAL_M_DEMOCRATIC));
     } else if (MATCH("FUNDAMENTALIST")) {
-        return (1 << (SOCIAL_C_POLITICS * 4 + SOCIAL_M_FUNDAMENTALIST);
+        return (1 << (SOCIAL_C_POLITICS * 4 + SOCIAL_M_FUNDAMENTALIST));
     } else if (MATCH("SIMPLE")) {
-        return (1 << (SOCIAL_C_ECONOMICS * 4 + SOCIAL_M_SIMPLE);
+        return (1 << (SOCIAL_C_ECONOMICS * 4 + SOCIAL_M_SIMPLE));
     } else if (MATCH("FREE MARKET")) {
-        return(1 << (SOCIAL_C_ECONOMICS * 4 + SOCIAL_M_FREE_MARKET);
+        return(1 << (SOCIAL_C_ECONOMICS * 4 + SOCIAL_M_FREE_MARKET));
     } else if (MATCH("PLANNED")) {
-        return (1 << (SOCIAL_C_ECONOMICS * 4 + SOCIAL_M_PLANNED);
+        return (1 << (SOCIAL_C_ECONOMICS * 4 + SOCIAL_M_PLANNED));
     } else if (MATCH("GREEN")) {
-        return (1 << (SOCIAL_C_ECONOMICS * 4 + SOCIAL_M_GREEN);
+        return (1 << (SOCIAL_C_ECONOMICS * 4 + SOCIAL_M_GREEN));
     } else if (MATCH("SURVIVAL")) {
-        return (1 << (SOCIAL_C_VALUES * 4 + SOCIAL_M_SURVIVAL);
+        return (1 << (SOCIAL_C_VALUES * 4 + SOCIAL_M_SURVIVAL));
     } else if (MATCH("POWER")) {
-        return (1 << (SOCIAL_C_VALUES * 4 + SOCIAL_M_POWER);
+        return (1 << (SOCIAL_C_VALUES * 4 + SOCIAL_M_POWER));
     } else if (MATCH("KNOWLEDGE")) {
-        return (1 << (SOCIAL_C_VALUES * 4 + SOCIAL_M_KNOWLEDGE);
+        return (1 << (SOCIAL_C_VALUES * 4 + SOCIAL_M_KNOWLEDGE));
     } else if (MATCH("WEALTH")) {
-        return (1 << (SOCIAL_C_VALUES * 4 + SOCIAL_M_WEALTH);
+        return (1 << (SOCIAL_C_VALUES * 4 + SOCIAL_M_WEALTH));
     } else if (MATCH("NONE")) {
-        return (1 << (SOCIAL_C_FUTURE * 4 + SOCIAL_M_NONE);
+        return (1 << (SOCIAL_C_FUTURE * 4 + SOCIAL_M_NONE));
     } else if (MATCH("CYBERNETIC")) {
-        return (1 << (SOCIAL_C_FUTURE * 4 + SOCIAL_M_CYBERNETIC);
+        return (1 << (SOCIAL_C_FUTURE * 4 + SOCIAL_M_CYBERNETIC));
     } else if (MATCH("EUDAIMONIC")) {
-        return (1 << (SOCIAL_C_FUTURE * 4 + SOCIAL_M_EUDAIMONIC);
+        return (1 << (SOCIAL_C_FUTURE * 4 + SOCIAL_M_EUDAIMONIC));
     } else if (MATCH("THOUGHT CONTROL")) {
-        return (1 << (SOCIAL_C_FUTURE * 4 + SOCIAL_M_THOUGHT_CONTROL);
+        return (1 << (SOCIAL_C_FUTURE * 4 + SOCIAL_M_THOUGHT_CONTROL));
     }
     char msg[1024] = {};
     snprintf(msg, sizeof(msg),
