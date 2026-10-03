@@ -78,6 +78,8 @@
 		<Unit filename="src/basewin.h" />
 		<Unit filename="src/build.cpp" />
 		<Unit filename="src/build.h" />
+		<Unit filename="src/builder.cpp" />
+		<Unit filename="src/builder.h" />
 		<Unit filename="src/config.cpp" />
 		<Unit filename="src/config.h" />
 		<Unit filename="src/debug.cpp" />

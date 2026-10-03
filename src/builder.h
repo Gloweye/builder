@@ -378,7 +378,7 @@ struct BuilderBase {
     int8_t SE_planet = 0;
     int8_t SE_police = 0;
     int8_t SE_probe = 0;
-    int8_t SE_support = 0
+    int8_t SE_support = 0;
 
     void add_facility(BuilderFacility* facility);
     void add_prop(BuilderProperty prop);
@@ -392,6 +392,7 @@ struct BuilderBase {
 
     int cost_calc(int cost, int triad_or_native_or_probe);
     bool check_available(int facility_id);
+    int manifold_harmonic_boost(BaseResType resource, int planet_rating);
 };
 
 /*
@@ -477,6 +478,8 @@ BuilderFacility* HQ_FACILITY = nullptr; // Pointer should be set when parsing fa
 
 // Ini parsing stuff
 typedef int (*string_transformer)(const char* name);
+*CFacility current_fac;
+*BuilderFacility current_builder_fac;
 
 
 

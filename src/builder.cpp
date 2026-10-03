@@ -545,6 +545,14 @@ bool BuilderBase::check_available(int facility_id) {
     return true;
 }
 
+int BuilderBase::manifold_harmonic_boost(BaseResType resource, int planet_rating) {
+    int value = 0;
+    for (int i = min(planet_rating, 3); i >= 0; i--) {
+        value = value + planet_fung_bonus[i][(int)resource];
+    }
+    return value;
+}
+
 int BuilderFaction::terraform_rate(int rate, FormerItem terraform) { // Returns multiplier
     assert(terraform >= 0 && terraform <= 18);  // -1 is Thinker specific and makes no sense in this context; 19 is FORMER_MONOLITH, which isn't normally available and which we have no bits to spare for.
     int bit = 1 << (terraform + 5); // Right-most 5 bits are the terraform rate, in 10%.
@@ -877,10 +885,10 @@ void builder_init() {
 int builder_opt_handler(void* user, const char* section, const char* name, const char* value) {
     char buf[INI_MAX_LINE];
     // Make sure we're changing the correct facility
-    if (!current_fac || !MATCH(current_fac->name, section)) {
+    if (!current_fac || strcmp(current_fac->name, section)) {
         current_builder_fac = nullptr;
         for (int i = 1; i <= MaxFacilityNum; i++) {
-            if (MATCH(Facility[i].name, section)) {
+            if (strcmp(Facility[i].name, section) == 0) {
                 current_fac = &Facility[i];
                 current_builder_fac = &builder_facilities[i-1]; // Builder starts at 0, base game at 1.
                 break;
