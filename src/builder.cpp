@@ -324,8 +324,8 @@ void BuilderBase::add_prop(BuilderProperty prop) {
             break;
         case SE_SUPPORT:
             SE_support = clamp(SE_support + (int8_t)data[0], -10, 10);
-            break;
         default:
+            break;
         }
         return;
     case BASE_SQ_INCOME:
